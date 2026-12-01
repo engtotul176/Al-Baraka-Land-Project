@@ -187,7 +187,6 @@ export default function BankDepositSheet({
   const totalFdrProfit = fdrProfits.reduce((sum, f) => sum + f.amount, 0);
 
   const resetFdrProfitForm = () => {
-    setShowFdrProfitForm(false);
     setEditingFdrProfitId(null);
     setFdrDate(new Date().toISOString().split('T')[0]);
     setFdrBankName('জনতা ব্যাংক পিএলসি');
@@ -195,6 +194,7 @@ export default function BankDepositSheet({
     setFdrSlipNumber('');
     setFdrRemarks('');
     setFdrSlipPhoto('');
+    setShowFdrProfitForm(false);
   };
 
   const handleSaveFdrProfit = (e: React.FormEvent) => {
@@ -1394,20 +1394,22 @@ export default function BankDepositSheet({
               </p>
             </div>
 
-            {isAdmin && (
               <button
                 onClick={() => {
-                  setShowFdrProfitForm(!showFdrProfitForm);
-                  if (!showFdrProfitForm) resetFdrProfitForm();
+                  if (showFdrProfitForm) {
+                    setShowFdrProfitForm(false);
+                  } else {
+                    resetFdrProfitForm();
+                    setShowFdrProfitForm(true);
+                  }
                 }}
                 className="px-4 py-2 bg-primary hover:bg-primary-light text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer border-0"
               >
                 <Plus size={16} /> {showFdrProfitForm ? 'তালিকায় ফিরে যান' : 'নতুন মুনাফা এন্ট্রি করুন'}
               </button>
-            )}
           </div>
 
-          {showFdrProfitForm && isAdmin ? (
+          {showFdrProfitForm ? (
             <form onSubmit={handleSaveFdrProfit} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
               <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2 flex items-center gap-2">
                 <TrendingUp size={16} className="text-emerald-600" />

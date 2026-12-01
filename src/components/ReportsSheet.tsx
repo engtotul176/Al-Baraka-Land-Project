@@ -4,15 +4,16 @@
  */
 
 import React, { useState } from 'react';
-import { Member, Payment, SystemSettings } from '../types';
+import { Member, Payment, SystemSettings, FdrProfitEntry } from '../types';
 import { toBanglaDigits, formatCurrencyBangla } from '../utils';
-import { FileChartLine, Calendar, Award, AlertTriangle, Printer, ArrowRight, Eye, Edit2, Trash2 } from 'lucide-react';
+import { FileChartLine, Calendar, Award, AlertTriangle, Printer, ArrowRight, Eye, Edit2, Trash2, TrendingUp } from 'lucide-react';
 import EditPaymentModal from './EditPaymentModal';
 import { printElement } from '../utils/printHelper';
 
 interface ReportsSheetProps {
   members: Member[];
   payments: Payment[];
+  fdrProfits?: FdrProfitEntry[];
   settings: SystemSettings;
   onSelectTab: (tab: string) => void;
   onSelectReceipt: (receiptNo: string) => void;
@@ -40,6 +41,7 @@ const MONTHS_LIST = [
 export default function ReportsSheet({
   members,
   payments,
+  fdrProfits = [],
   settings,
   onSelectTab,
   onSelectReceipt,
@@ -89,6 +91,10 @@ export default function ReportsSheet({
     acc[p.paymentType] = (acc[p.paymentType] || 0) + p.amount;
     return acc;
   }, {} as Record<string, number>);
+
+  const yearlyFdrProfits = fdrProfits.filter(f => f.date.startsWith(String(selectedYear)));
+  const yearlyFdrProfitTotal = yearlyFdrProfits.reduce((sum, f) => sum + f.amount, 0);
+  const grandYearlyTotal = yearlyTotal + yearlyFdrProfitTotal;
 
   // --- 3. DUE REPORT CALCULATIONS ---
   // List active members who have NOT paid 'Monthly Deposit' for the chosen `dueReportMonth`
@@ -356,10 +362,14 @@ export default function ReportsSheet({
             </div>
 
             {/* KPI Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="p-4 bg-slate-50 rounded-xl text-center">
                 <span className="text-[10px] text-slate-400 font-semibold block uppercase">বছরের সর্বমোট সংগ্রহ</span>
                 <span className="text-xl font-bold text-primary font-mono block mt-1">{formatCurrencyBangla(yearlyTotal)}</span>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-xl text-center">
+                <span className="text-[10px] text-slate-400 font-semibold block uppercase">এফডিআর ও ব্যাংক মুনাফা</span>
+                <span className="text-xl font-bold text-teal-700 font-mono block mt-1">{formatCurrencyBangla(yearlyFdrProfitTotal)}</span>
               </div>
               <div className="p-4 bg-slate-50 rounded-xl text-center">
                 <span className="text-[10px] text-slate-400 font-semibold block uppercase">মাসিক সঞ্চয় খাত (সঞ্চয়)</span>
@@ -370,7 +380,7 @@ export default function ReportsSheet({
                 <span className="text-xl font-bold text-blue-800 font-mono block mt-1">{formatCurrencyBangla(yearlyTypeBreakdown['Registration Fee'] || 0)}</span>
               </div>
               <div className="p-4 bg-slate-50 rounded-xl text-center">
-                <span className="text-[10px] text-slate-400 font-semibold block uppercase">অন্যান্য ফি ও বিলম্ব জরিমানা</span>
+                <span className="text-[10px] text-slate-400 font-semibold block uppercase">অন্যান্য ফি ও জরিমানা</span>
                 <span className="text-xl font-bold text-amber-700 font-mono block mt-1">
                   {formatCurrencyBangla((yearlyTypeBreakdown['Meeting Fee'] || 0) + (yearlyTypeBreakdown['Fine'] || 0) + (yearlyTypeBreakdown['Donation'] || 0) + (yearlyTypeBreakdown['Other'] || 0))}
                 </span>

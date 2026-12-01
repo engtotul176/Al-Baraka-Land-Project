@@ -1328,6 +1328,7 @@ export default function App() {
             <ReportsSheet
               members={members}
               payments={payments}
+              fdrProfits={fdrProfits}
               settings={settings}
               onSelectTab={setActiveTab}
               onSelectReceipt={setSelectedReceiptNo}
