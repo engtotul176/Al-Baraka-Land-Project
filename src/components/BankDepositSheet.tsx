@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { BankDeposit, BankWithdrawal, ExpenseEntry, Payment, ExpenseCategory, SystemSettings } from '../types';
+import { BankDeposit, BankWithdrawal, ExpenseEntry, Payment, ExpenseCategory, SystemSettings, FdrProfitEntry } from '../types';
 import { toBanglaDigits, formatCurrencyBangla, toBanglaWords } from '../utils';
 import { printElement } from '../utils/printHelper';
 import { 
@@ -24,13 +24,15 @@ import {
   Receipt, 
   PieChart, 
   FileText,
-  Printer 
+  Printer,
+  TrendingUp
 } from 'lucide-react';
 
 interface BankDepositSheetProps {
   bankDeposits: BankDeposit[];
   bankWithdrawals: BankWithdrawal[];
   expenses: ExpenseEntry[];
+  fdrProfits?: FdrProfitEntry[];
   payments: Payment[];
   settings?: SystemSettings;
   onAddBankDeposit: (deposit: BankDeposit) => void;
@@ -42,6 +44,9 @@ interface BankDepositSheetProps {
   onAddExpense: (expense: ExpenseEntry) => void;
   onUpdateExpense: (expense: ExpenseEntry) => void;
   onDeleteExpense: (id: string) => void;
+  onAddFdrProfit?: (f: FdrProfitEntry) => void;
+  onUpdateFdrProfit?: (f: FdrProfitEntry) => void;
+  onDeleteFdrProfit?: (id: string) => void;
   isAdmin?: boolean;
 }
 
@@ -49,6 +54,7 @@ export default function BankDepositSheet({
   bankDeposits,
   bankWithdrawals,
   expenses,
+  fdrProfits = [],
   payments,
   settings,
   onAddBankDeposit,
@@ -60,9 +66,23 @@ export default function BankDepositSheet({
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
+  onAddFdrProfit,
+  onUpdateFdrProfit,
+  onDeleteFdrProfit,
   isAdmin = true
 }: BankDepositSheetProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'withdrawals' | 'expenses' | 'statement' | 'summary'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'withdrawals' | 'expenses' | 'fdr-profit' | 'statement' | 'summary'>('deposits');
+  const [printingFdrProfit, setPrintingFdrProfit] = useState<FdrProfitEntry | null>(null);
+
+  // --- FDR Profit Form States ---
+  const [showFdrProfitForm, setShowFdrProfitForm] = useState(false);
+  const [editingFdrProfitId, setEditingFdrProfitId] = useState<string | null>(null);
+  const [fdrDate, setFdrDate] = useState(new Date().toISOString().split('T')[0]);
+  const [fdrBankName, setFdrBankName] = useState('জনতা ব্যাংক পিএলসি');
+  const [fdrAmount, setFdrAmount] = useState<number | string>('');
+  const [fdrSlipNumber, setFdrSlipNumber] = useState('');
+  const [fdrRemarks, setFdrRemarks] = useState('');
+  const [fdrSlipPhoto, setFdrSlipPhoto] = useState<string>('');
   
   // Modal Photo Preview State
   const [viewingPhoto, setViewingPhoto] = useState<{ title: string; url: string } | null>(null);
@@ -163,6 +183,56 @@ export default function BankDepositSheet({
     .reduce((sum, w) => sum + w.amount, 0);
 
   const statementOpeningBalance = openingDeposits - openingWithdrawals;
+
+  const totalFdrProfit = fdrProfits.reduce((sum, f) => sum + f.amount, 0);
+
+  const resetFdrProfitForm = () => {
+    setShowFdrProfitForm(false);
+    setEditingFdrProfitId(null);
+    setFdrDate(new Date().toISOString().split('T')[0]);
+    setFdrBankName('জনতা ব্যাংক পিএলসি');
+    setFdrAmount('');
+    setFdrSlipNumber('');
+    setFdrRemarks('');
+    setFdrSlipPhoto('');
+  };
+
+  const handleSaveFdrProfit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fdrAmount || Number(fdrAmount) <= 0) {
+      alert("সঠিক টাকার পরিমাণ দিন!");
+      return;
+    }
+    const numericAmount = Number(fdrAmount);
+    const entryId = editingFdrProfitId || `FDRP-${Date.now().toString().slice(-6)}`;
+    const newEntry: FdrProfitEntry = {
+      id: entryId,
+      date: fdrDate,
+      bankName: fdrBankName,
+      amount: numericAmount,
+      slipNumber: fdrSlipNumber || `FP-${Math.floor(1000 + Math.random() * 9000)}`,
+      remarks: fdrRemarks || 'এফডিআর মুনাফা ও ব্যাংক সুদ',
+      slipPhoto: fdrSlipPhoto
+    };
+
+    if (editingFdrProfitId) {
+      if (onUpdateFdrProfit) onUpdateFdrProfit(newEntry);
+    } else {
+      if (onAddFdrProfit) onAddFdrProfit(newEntry);
+    }
+    resetFdrProfitForm();
+  };
+
+  const handleEditFdrProfit = (f: FdrProfitEntry) => {
+    setEditingFdrProfitId(f.id);
+    setFdrDate(f.date);
+    setFdrBankName(f.bankName);
+    setFdrAmount(f.amount);
+    setFdrSlipNumber(f.slipNumber);
+    setFdrRemarks(f.remarks);
+    setFdrSlipPhoto(f.slipPhoto || '');
+    setShowFdrProfitForm(true);
+  };
 
   // Period Deposits & Withdrawals (stmtStartDate <= date <= stmtEndDate)
   const periodDeposits = bankDeposits.filter(
@@ -518,6 +588,15 @@ export default function BankDepositSheet({
           >
             <Receipt size={13} className="text-amber-400" />
             খরচ রেজিস্টার ({toBanglaDigits(expenses.length)})
+          </button>
+          <button
+            onClick={() => setActiveSubTab('fdr-profit')}
+            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+              activeSubTab === 'fdr-profit' ? 'bg-primary text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <TrendingUp size={13} className="text-emerald-400" />
+            এফডিআর মুনাফা ({toBanglaDigits((fdrProfits || []).length)})
           </button>
           <button
             onClick={() => setActiveSubTab('statement')}
@@ -1290,6 +1369,222 @@ export default function BankDepositSheet({
                       <tr>
                         <td colSpan={isAdmin ? 8 : 7} className="p-8 text-center text-slate-400">
                           কোনো খরচ তথ্য পাওয়া যায়নি।
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* --- SUB-TAB: FDR PROFIT / INTEREST --- */}
+      {activeSubTab === 'fdr-profit' && (
+        <div className="space-y-6">
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-bold text-base text-primary flex items-center gap-2">
+                <TrendingUp className="text-emerald-600" size={18} />
+                এফডিআর ও ব্যাংক মুনাফা রেজিস্টার (FDR & Bank Profit / Interest)
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                এফডিআর বা ব্যাংক অ্যাকাউন্ট থেকে প্রাপ্ত লাভ বা মুনাফা এখানে এন্ট্রি করুন। এটি মূল ব্যাংক ব্যালেন্স ও মোট তহবিলের সাথে যোগ হবে।
+              </p>
+            </div>
+
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setShowFdrProfitForm(!showFdrProfitForm);
+                  if (!showFdrProfitForm) resetFdrProfitForm();
+                }}
+                className="px-4 py-2 bg-primary hover:bg-primary-light text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer border-0"
+              >
+                <Plus size={16} /> {showFdrProfitForm ? 'তালিকায় ফিরে যান' : 'নতুন মুনাফা এন্ট্রি করুন'}
+              </button>
+            )}
+          </div>
+
+          {showFdrProfitForm && isAdmin ? (
+            <form onSubmit={handleSaveFdrProfit} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+              <h4 className="font-bold text-sm text-slate-700 border-b border-slate-100 pb-2 flex items-center gap-2">
+                <TrendingUp size={16} className="text-emerald-600" />
+                {editingFdrProfitId ? 'এফডিআর মুনাফা তথ্য সংশোধন করুন' : 'নতুন এফডিআর মুনাফা বা সুদ যুক্ত করুন'}
+              </h4>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">তারিখ*</label>
+                  <input
+                    type="date"
+                    value={fdrDate}
+                    onChange={(e) => setFdrDate(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-primary font-mono"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">ব্যাংকের নাম*</label>
+                  <input
+                    type="text"
+                    value={fdrBankName}
+                    onChange={(e) => setFdrBankName(e.target.value)}
+                    placeholder="যেমন: জনতা ব্যাংক পিএলসি"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-primary"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">মুনাফার পরিমাণ (টাকা)*</label>
+                  <input
+                    type="number"
+                    value={fdrAmount}
+                    onChange={(e) => setFdrAmount(e.target.value)}
+                    placeholder="যেমন: ৬০০০"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-primary font-mono font-bold text-emerald-700"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">স্লিপ / ভাউচার নম্বর*</label>
+                  <input
+                    type="text"
+                    value={fdrSlipNumber}
+                    onChange={(e) => setFdrSlipNumber(e.target.value)}
+                    placeholder="যেমন: FP-2026-01"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-primary font-mono"
+                    required
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">বিবরণ / মন্তব্য</label>
+                  <input
+                    type="text"
+                    value={fdrRemarks}
+                    onChange={(e) => setFdrRemarks(e.target.value)}
+                    placeholder="যেমন: এফডিআর ত্রৈমাসিক মুনাফা"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {/* Slip Photo */}
+              <div className="space-y-1.5 pt-2">
+                <label className="block text-xs font-bold text-slate-600">মুনাফার রশিদ বা স্লিপ ছবি সংযুক্ত করুন (Optional)</label>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-50 p-4 rounded-xl border border-dashed border-slate-200">
+                  <div className="relative inline-block">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, setFdrSlipPhoto)}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                    <div className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 border border-slate-200 shadow-sm transition-all">
+                      <Camera size={14} className="text-primary" />
+                      ছবি আপলোড করুন
+                    </div>
+                  </div>
+
+                  {fdrSlipPhoto ? (
+                    <div className="flex items-center gap-3">
+                      <div className="relative w-16 h-16 rounded-lg border border-slate-200 overflow-hidden bg-white">
+                        <img src={fdrSlipPhoto} alt="Profit Slip" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                        <button
+                          type="button"
+                          onClick={() => setFdrSlipPhoto('')}
+                          className="absolute top-0.5 right-0.5 p-1 bg-rose-600 text-white rounded-full hover:bg-rose-700 transition-colors border-0"
+                        >
+                          <X size={10} />
+                        </button>
+                      </div>
+                      <span className="text-xs text-emerald-700 font-bold flex items-center gap-1">
+                        <CheckCircle2 size={12} /> সংযুক্ত হয়েছে!
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400">কোনো ছবি সংযুক্ত করা হয়নি।</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" onClick={resetFdrProfitForm} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer border-0">
+                  বাতিল করুন
+                </button>
+                <button type="submit" className="px-5 py-2 bg-primary hover:bg-primary-light text-white text-xs font-semibold rounded-xl flex items-center gap-1 shadow-sm cursor-pointer border-0">
+                  <ArrowRight size={14} /> {editingFdrProfitId ? 'সংশোধন সম্পন্ন করুন' : 'মুনাফা সেভ করুন'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <span className="text-xs font-bold text-slate-600">
+                  সর্বমোট এফডিআর মুনাফা: <span className="font-mono text-emerald-700 text-sm font-black">{formatCurrencyBangla(totalFdrProfit)}</span>
+                </span>
+                <span className="text-xs text-slate-500">মোট রেকর্ড: {toBanglaDigits((fdrProfits || []).length)} টি</span>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                <table className="w-full text-left border-collapse min-w-[750px]">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-600 text-xs font-bold border-b border-slate-100">
+                      <th className="p-3">আইডি</th>
+                      <th className="p-3">তারিখ</th>
+                      <th className="p-3">ব্যাংকের নাম</th>
+                      <th className="p-3 text-right">মুনাফার পরিমাণ</th>
+                      <th className="p-3 text-center">স্লিপ নং</th>
+                      <th className="p-3">বিবরণ</th>
+                      <th className="p-3 text-center">স্লিপ ছবি</th>
+                      {isAdmin && <th className="p-3 text-center">অ্যাকশন</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs divide-y divide-slate-100 text-slate-700">
+                    {fdrProfits && fdrProfits.length > 0 ? (
+                      [...fdrProfits].reverse().map((f) => (
+                        <tr key={f.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="p-3 font-mono font-bold text-primary">{f.id}</td>
+                          <td className="p-3 font-mono">{f.date}</td>
+                          <td className="p-3 font-semibold">{f.bankName}</td>
+                          <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatCurrencyBangla(f.amount)}</td>
+                          <td className="p-3 text-center font-mono">{f.slipNumber}</td>
+                          <td className="p-3 text-slate-600">{f.remarks}</td>
+                          <td className="p-3 text-center">
+                            {f.slipPhoto ? (
+                              <button
+                                onClick={() => setViewingPhoto({ title: `এফডিআর মুনাফা স্লিপ (${f.slipNumber})`, url: f.slipPhoto! })}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 font-semibold cursor-pointer border-0"
+                              >
+                                <Camera size={12} /> দেখুন
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">―</span>
+                            )}
+                          </td>
+                          {isAdmin && (
+                            <td className="p-3 text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button onClick={() => handleEditFdrProfit(f)} className="p-1 text-sky-600 hover:bg-sky-50 rounded-lg cursor-pointer border-0" title="সম্পাদনা">
+                                  <Edit2 size={13} />
+                                </button>
+                                <button onClick={() => { if(window.confirm('নিশ্চিতভাবে মুছবেন?')) onDeleteFdrProfit?.(f.id); }} className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer border-0" title="মুছুন">
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={isAdmin ? 8 : 7} className="p-8 text-center text-slate-400">
+                          কোনো এফডিআর মুনাফা বা সুদের এন্ট্রি পাওয়া যায়নি।
                         </td>
                       </tr>
                     )}

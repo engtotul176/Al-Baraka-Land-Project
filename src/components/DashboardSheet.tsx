@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, UserSession } from '../types';
+import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, FdrProfitEntry, UserSession } from '../types';
 import { toBanglaDigits, formatCurrencyBangla, getTodayBanglaDate } from '../utils';
 import { 
   Users, Landmark, Wallet, Layers, AlertCircle, ArrowUpRight, TrendingUp, Calendar, BadgeCheck, Receipt,
@@ -17,6 +17,7 @@ interface DashboardSheetProps {
   bankDeposits: BankDeposit[];
   bankWithdrawals?: BankWithdrawal[];
   expenses?: ExpenseEntry[];
+  fdrProfits?: FdrProfitEntry[];
   liveSessions?: UserSession[];
   isAdmin?: boolean;
   onSelectTab: (tab: string) => void;
@@ -29,6 +30,7 @@ export default function DashboardSheet({
   bankDeposits,
   bankWithdrawals = [],
   expenses = [],
+  fdrProfits = [],
   liveSessions = [],
   isAdmin = true,
   onSelectTab,
@@ -85,7 +87,8 @@ export default function DashboardSheet({
   const totalCollection = payments.reduce((sum, p) => sum + p.amount, 0);
   const totalBankDeposit = bankDeposits.reduce((sum, b) => sum + b.amount, 0);
   const totalBankWithdrawal = bankWithdrawals.reduce((sum, w) => sum + w.amount, 0);
-  const netBankBalance = Math.max(0, totalBankDeposit - totalBankWithdrawal);
+  const totalFdrProfit = fdrProfits.reduce((sum, f) => sum + f.amount, 0);
+  const netBankBalance = Math.max(0, totalBankDeposit - totalBankWithdrawal + totalFdrProfit);
 
   // Cash in hand
   const cashFromWithdrawals = bankWithdrawals
@@ -383,51 +386,60 @@ export default function DashboardSheet({
           </div>
 
           {/* Visual Equation Breakdown Bar */}
-          <div className="grid grid-cols-1 md:grid-cols-7 items-center gap-2 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
+          <div className="grid grid-cols-1 md:grid-cols-11 items-center gap-1.5 bg-white/5 backdrop-blur-sm p-3.5 rounded-xl border border-white/10">
             {/* Part 1: Bank Balance */}
             <div className="md:col-span-2 bg-blue-950/60 border border-blue-500/30 rounded-xl p-3 text-center">
               <div className="flex items-center justify-center gap-1.5 text-xs text-blue-300 font-semibold mb-1">
                 <Landmark size={14} /> ব্যাংকে ব্যালেন্স
               </div>
-              <p className="text-lg font-bold font-mono text-blue-100">{formatCurrencyBangla(netBankBalance)}</p>
+              <p className="text-base font-bold font-mono text-blue-100">{formatCurrencyBangla(netBankBalance)}</p>
             </div>
 
             {/* Plus Operator */}
             <div className="flex justify-center text-slate-400">
-              <span className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gold font-bold text-sm">
-                +
-              </span>
+              <span className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-gold font-bold text-xs">+</span>
             </div>
 
             {/* Part 2: FDR Balance */}
-            <div className="md:col-span-1 bg-indigo-950/60 border border-indigo-500/30 rounded-xl p-3 text-center">
+            <div className="md:col-span-2 bg-indigo-950/60 border border-indigo-500/30 rounded-xl p-3 text-center">
               <div className="flex items-center justify-center gap-1.5 text-xs text-indigo-300 font-semibold mb-1">
-                <Lock size={14} /> FDR-এ সংরক্ষিত
+                <Lock size={14} /> FDR সংরক্ষিত
               </div>
-              <p className="text-lg font-bold font-mono text-indigo-100">{formatCurrencyBangla(totalFDRBalance)}</p>
+              <p className="text-base font-bold font-mono text-indigo-100">{formatCurrencyBangla(totalFDRBalance)}</p>
             </div>
 
             {/* Plus Operator */}
             <div className="flex justify-center text-slate-400">
-              <span className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gold font-bold text-sm">
-                +
-              </span>
+              <span className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-gold font-bold text-xs">+</span>
             </div>
 
-            {/* Part 3: Cash in Hand */}
+            {/* Part 3: FDR Profit */}
+            <div className="md:col-span-2 bg-teal-950/60 border border-teal-500/30 rounded-xl p-3 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs text-teal-300 font-semibold mb-1">
+                <TrendingUp size={14} /> FDR মুনাফা
+              </div>
+              <p className="text-base font-bold font-mono text-teal-100">{formatCurrencyBangla(totalFdrProfit)}</p>
+            </div>
+
+            {/* Plus Operator */}
+            <div className="flex justify-center text-slate-400">
+              <span className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-gold font-bold text-xs">+</span>
+            </div>
+
+            {/* Part 4: Cash in Hand */}
             <div className="md:col-span-1 bg-amber-950/60 border border-amber-500/30 rounded-xl p-3 text-center">
               <div className="flex items-center justify-center gap-1.5 text-xs text-amber-300 font-semibold mb-1">
                 <Wallet size={14} /> হাতে নগদ
               </div>
-              <p className="text-lg font-bold font-mono text-amber-100">{formatCurrencyBangla(cashInHand)}</p>
+              <p className="text-base font-bold font-mono text-amber-100">{formatCurrencyBangla(cashInHand)}</p>
             </div>
 
             {/* Equal Operator & Total Fund */}
-            <div className="md:col-span-1 bg-emerald-950/80 border border-emerald-500/50 rounded-xl p-3 text-center">
+            <div className="md:col-span-2 bg-emerald-950/80 border border-emerald-500/50 rounded-xl p-3 text-center">
               <div className="flex items-center justify-center gap-1.5 text-xs text-emerald-300 font-semibold mb-1">
                 <CheckCircle2 size={14} /> মোট তহবিল
               </div>
-              <p className="text-lg font-black font-mono text-emerald-200">{formatCurrencyBangla(totalCurrentFund)}</p>
+              <p className="text-base font-black font-mono text-emerald-200">{formatCurrencyBangla(totalCurrentFund)}</p>
             </div>
           </div>
 

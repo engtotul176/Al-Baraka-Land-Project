@@ -145,3 +145,14 @@ export interface UserSession {
   lastActive: string; // ISO string
   firstSeenToday: string; // YYYY-MM-DD
 }
+
+export interface FdrProfitEntry {
+  id: string;
+  date: string;
+  bankName: string;
+  amount: number;
+  slipNumber: string;
+  remarks: string;
+  slipPhoto?: string; // base64 representation of profit receipt/slip
+}
+

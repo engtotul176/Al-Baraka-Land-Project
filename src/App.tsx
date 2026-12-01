@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, SystemSettings, UserSession } from './types';
+import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, FdrProfitEntry, SystemSettings, UserSession } from './types';
 
 // Helper to get device/browser info
 function getDeviceInfo(): string {
@@ -79,6 +79,11 @@ export default function App() {
   const [bankDeposits, setBankDeposits] = useState<BankDeposit[]>([]);
   const [bankWithdrawals, setBankWithdrawals] = useState<BankWithdrawal[]>([]);
   const [expenses, setExpenses] = useState<ExpenseEntry[]>([]);
+  const [fdrProfits, setFdrProfits] = useState<FdrProfitEntry[]>([]);
+  const saveFdrProfits = (list: FdrProfitEntry[]) => {
+    setFdrProfits(list);
+    safeSetLocalStorage('ab_fdr_profits', list);
+  };
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [isAdmin, setIsAdmin] = useState<boolean>(true);
   const [liveSessions, setLiveSessions] = useState<UserSession[]>([]);
@@ -183,6 +188,7 @@ export default function App() {
             saveDeposits(data.bankDeposits);
             saveWithdrawals(data.bankWithdrawals || []);
             saveExpenses(data.expenseEntries || []);
+           if (data.fdrProfits) saveFdrProfits(data.fdrProfits);
           }
         }
       }
@@ -206,6 +212,7 @@ export default function App() {
       if (data.bankDeposits) saveDeposits(data.bankDeposits);
       if (data.bankWithdrawals) saveWithdrawals(data.bankWithdrawals);
       if (data.expenseEntries) saveExpenses(data.expenseEntries);
+      if (data.fdrProfits) saveFdrProfits(data.fdrProfits);
       if (data.liveSessions) setLiveSessions(data.liveSessions);
       if (data.settings) {
         saveSettings({
@@ -402,6 +409,11 @@ export default function App() {
         const initE = getInitialExpenseEntries();
         setExpenses(initE);
         localStorage.setItem('ab_expenses', JSON.stringify(initE));
+      }
+
+      const storedFdrProfits = localStorage.getItem('ab_fdr_profits');
+      if (storedFdrProfits) {
+        setFdrProfits(JSON.parse(storedFdrProfits));
       }
 
       // Read settings and merge environment variables for automatic connection
@@ -665,6 +677,30 @@ export default function App() {
     }
   };
 
+  const handleAddFdrProfit = (f: FdrProfitEntry) => {
+    const updated = [f, ...fdrProfits];
+    saveFdrProfits(updated);
+    if (settings.firebaseSyncEnabled) {
+      syncSingleItem(settings, 'fdrProfits', f.id, f);
+    }
+  };
+
+  const handleUpdateFdrProfit = (f: FdrProfitEntry) => {
+    const updated = fdrProfits.map(old => old.id === f.id ? f : old);
+    saveFdrProfits(updated);
+    if (settings.firebaseSyncEnabled) {
+      syncSingleItem(settings, 'fdrProfits', f.id, f);
+    }
+  };
+
+  const handleDeleteFdrProfit = (id: string) => {
+    const updated = fdrProfits.filter(f => f.id !== id);
+    saveFdrProfits(updated);
+    if (settings.firebaseSyncEnabled) {
+      deleteSingleItem(settings, 'fdrProfits', id);
+    }
+  };
+
   const handleUpdateSettings = (s: SystemSettings) => {
     const wasSyncEnabled = settings.firebaseSyncEnabled;
     saveSettings(s);
@@ -803,6 +839,7 @@ export default function App() {
     bankDeposits: BankDeposit[];
     bankWithdrawals?: BankWithdrawal[];
     expenses?: ExpenseEntry[];
+    fdrProfits?: FdrProfitEntry[];
     settings?: SystemSettings;
   }) => {
     saveMembers(imported.members);
@@ -810,13 +847,14 @@ export default function App() {
     saveDeposits(imported.bankDeposits);
     if (imported.bankWithdrawals) saveWithdrawals(imported.bankWithdrawals);
     if (imported.expenses) saveExpenses(imported.expenses);
+    if (imported.fdrProfits) saveFdrProfits(imported.fdrProfits);
     const activeSettings = imported.settings || settings;
     if (imported.settings) {
       saveSettings(imported.settings);
     }
 
     if (activeSettings.firebaseSyncEnabled) {
-      uploadAllToFirebase(activeSettings, imported.members, imported.payments, imported.bankDeposits, imported.bankWithdrawals || [], imported.expenses || [])
+      uploadAllToFirebase(activeSettings, imported.members, imported.payments, imported.bankDeposits, imported.bankWithdrawals || [], imported.expenses || [], imported.fdrProfits || [])
         .then(() => console.log("Cloud backup synced successfully."))
         .catch(err => console.error("Cloud backup sync failed:", err));
     }
@@ -1198,6 +1236,7 @@ export default function App() {
               bankDeposits={bankDeposits}
               bankWithdrawals={bankWithdrawals}
               expenses={expenses}
+              fdrProfits={fdrProfits}
               liveSessions={liveSessions}
               isAdmin={isAdmin}
               onSelectTab={setActiveTab}
@@ -1250,6 +1289,7 @@ export default function App() {
               bankDeposits={bankDeposits}
               bankWithdrawals={bankWithdrawals}
               expenses={expenses}
+              fdrProfits={fdrProfits}
               payments={payments}
               settings={settings}
               onAddBankDeposit={handleAddBankDeposit}
@@ -1261,6 +1301,9 @@ export default function App() {
               onAddExpense={handleAddExpense}
               onUpdateExpense={handleUpdateExpense}
               onDeleteExpense={handleDeleteExpense}
+              onAddFdrProfit={handleAddFdrProfit}
+              onUpdateFdrProfit={handleUpdateFdrProfit}
+              onDeleteFdrProfit={handleDeleteFdrProfit}
               isAdmin={isAdmin}
             />
           )}

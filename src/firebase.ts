@@ -10,7 +10,7 @@ import {
   onSnapshot,
   Firestore 
 } from 'firebase/firestore';
-import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, SystemSettings, UserSession } from './types';
+import { Member, Payment, BankDeposit, BankWithdrawal, ExpenseEntry, FdrProfitEntry, SystemSettings, UserSession } from './types';
 
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
@@ -82,8 +82,11 @@ export async function uploadAllToFirebase(
   bankDeposits: BankDeposit[],
   bankWithdrawals: BankWithdrawal[] = [],
   expenseEntries: ExpenseEntry[] = [],
-  onProgress?: (statusText: string) => void
+  fdrProfitsOrProgress: FdrProfitEntry[] | ((statusText: string) => void) = [],
+  maybeOnProgress?: (statusText: string) => void
 ): Promise<void> {
+  const fdrProfits = Array.isArray(fdrProfitsOrProgress) ? fdrProfitsOrProgress : [];
+  const onProgress = typeof fdrProfitsOrProgress === 'function' ? fdrProfitsOrProgress : maybeOnProgress;
   const firebaseInstance = initFirebase(settings);
   if (!firebaseInstance) {
     throw new Error("Firebase configuration is missing or incomplete.");
@@ -326,7 +329,46 @@ export async function uploadAllToFirebase(
       await withTimeout(batch.commit(), 10000);
     }
 
-    if (onProgress) onProgress("ধাপ ১০: সকল তথ্য সফলভাবে সিঙ্ক সম্পন্ন হয়েছে!");
+    // 7. Clear old FDR Profits in Firestore
+    if (onProgress) onProgress("ধাপ ১০: এফডিআর মুনাফা সংক্রান্ত তথ্য সিঙ্ক করা হচ্ছে...");
+    const fdrProfitsCollection = collection(db, 'fdrProfits');
+    const existingFdrProfitsSnap = await withTimeout(getDocs(fdrProfitsCollection), 10000);
+    const localFdrProfitIds = new Set(fdrProfits.map(f => f.id));
+    batch = writeBatch(db);
+    count = 0;
+
+    for (const docSnap of existingFdrProfitsSnap.docs) {
+      if (!localFdrProfitIds.has(docSnap.id)) {
+        batch.delete(docSnap.ref);
+        count++;
+        if (count === 500) {
+          await withTimeout(batch.commit(), 10000);
+          batch = writeBatch(db);
+          count = 0;
+        }
+      }
+    }
+    if (count > 0) {
+      await withTimeout(batch.commit(), 10000);
+    }
+
+    batch = writeBatch(db);
+    count = 0;
+    for (const f of fdrProfits) {
+      const fdrDocRef = doc(fdrProfitsCollection, f.id);
+      batch.set(fdrDocRef, JSON.parse(JSON.stringify(f)));
+      count++;
+      if (count === 500) {
+        await withTimeout(batch.commit(), 10000);
+        batch = writeBatch(db);
+        count = 0;
+      }
+    }
+    if (count > 0) {
+      await withTimeout(batch.commit(), 10000);
+    }
+
+    if (onProgress) onProgress("ধাপ ১১: সকল তথ্য সফলভাবে সিঙ্ক সম্পন্ন হয়েছে!");
     console.log("Uploaded all data successfully to Firestore!");
   } catch (err) {
     console.error("Error uploading to Firestore:", err);
@@ -342,6 +384,7 @@ export async function downloadAllFromFirebase(
   bankDeposits: BankDeposit[];
   bankWithdrawals: BankWithdrawal[];
   expenseEntries: ExpenseEntry[];
+  fdrProfits: FdrProfitEntry[];
   settings?: SystemSettings;
 } | null> {
   const firebaseInstance = initFirebase(settings);
@@ -353,14 +396,15 @@ export async function downloadAllFromFirebase(
 
   try {
     // Fetch all collections in parallel to speed up and fail fast within 10 seconds
-    const [settingsSnap, membersSnap, paymentsSnap, depositsSnap, withdrawalsSnap, expensesSnap] = await withTimeout(
+    const [settingsSnap, membersSnap, paymentsSnap, depositsSnap, withdrawalsSnap, expensesSnap, fdrProfitsSnap] = await withTimeout(
       Promise.all([
         getDocs(collection(db, 'settings')),
         getDocs(collection(db, 'members')),
         getDocs(collection(db, 'payments')),
         getDocs(collection(db, 'bankDeposits')),
         getDocs(collection(db, 'bankWithdrawals')),
-        getDocs(collection(db, 'expenseEntries'))
+        getDocs(collection(db, 'expenseEntries')),
+        getDocs(collection(db, 'fdrProfits'))
       ]),
       10000
     );
@@ -403,12 +447,19 @@ export async function downloadAllFromFirebase(
       expenseEntries.push(docSnap.data() as ExpenseEntry);
     });
 
+    // 7. Process FDR Profits
+    const fdrProfits: FdrProfitEntry[] = [];
+    fdrProfitsSnap.forEach((docSnap) => {
+      fdrProfits.push(docSnap.data() as FdrProfitEntry);
+    });
+
     // Sort to maintain original view sorting
     members.sort((a, b) => b.memberId.localeCompare(a.memberId));
     payments.sort((a, b) => b.receiptNo.localeCompare(a.receiptNo));
     bankDeposits.sort((a, b) => b.date.localeCompare(a.date));
     bankWithdrawals.sort((a, b) => b.date.localeCompare(a.date));
     expenseEntries.sort((a, b) => b.date.localeCompare(a.date));
+    fdrProfits.sort((a, b) => b.date.localeCompare(a.date));
 
     return {
       members,
@@ -416,6 +467,7 @@ export async function downloadAllFromFirebase(
       bankDeposits,
       bankWithdrawals,
       expenseEntries,
+      fdrProfits,
       settings: cloudSettings
     };
   } catch (err: any) {
@@ -432,6 +484,7 @@ export function subscribeToFirestoreChanges(
     bankDeposits?: BankDeposit[];
     bankWithdrawals?: BankWithdrawal[];
     expenseEntries?: ExpenseEntry[];
+    fdrProfits?: FdrProfitEntry[];
     settings?: SystemSettings;
     liveSessions?: UserSession[];
   }) => void
@@ -479,6 +532,13 @@ export function subscribeToFirestoreChanges(
       onDataReceived({ expenseEntries });
     }, (err) => console.error("Realtime expenses listener error:", err));
 
+    const unsubFdrProfits = onSnapshot(collection(db, 'fdrProfits'), (snapshot) => {
+      const fdrProfits: FdrProfitEntry[] = [];
+      snapshot.forEach((docSnap) => fdrProfits.push(docSnap.data() as FdrProfitEntry));
+      fdrProfits.sort((a, b) => b.date.localeCompare(a.date));
+      onDataReceived({ fdrProfits });
+    }, (err) => console.error("Realtime fdrProfits listener error:", err));
+
     const unsubSettings = onSnapshot(collection(db, 'settings'), (snapshot) => {
       snapshot.forEach((docSnap) => {
         if (docSnap.id === 'system_config') {
@@ -499,6 +559,7 @@ export function subscribeToFirestoreChanges(
       unsubDeposits();
       unsubWithdrawals();
       unsubExpenses();
+      unsubFdrProfits();
       unsubSettings();
       unsubLiveSessions();
     };
@@ -510,7 +571,7 @@ export function subscribeToFirestoreChanges(
 
 export async function syncSingleItem(
   settings: SystemSettings,
-  collectionName: 'members' | 'payments' | 'bankDeposits' | 'bankWithdrawals' | 'expenseEntries' | 'settings' | 'liveSessions',
+  collectionName: 'members' | 'payments' | 'bankDeposits' | 'bankWithdrawals' | 'expenseEntries' | 'fdrProfits' | 'settings' | 'liveSessions',
   docId: string,
   data: any
 ): Promise<void> {
@@ -534,7 +595,7 @@ export async function syncSingleItem(
 
 export async function deleteSingleItem(
   settings: SystemSettings,
-  collectionName: 'members' | 'payments' | 'bankDeposits' | 'bankWithdrawals' | 'expenseEntries',
+  collectionName: 'members' | 'payments' | 'bankDeposits' | 'bankWithdrawals' | 'expenseEntries' | 'fdrProfits',
   docId: string
 ): Promise<void> {
   if (!settings.firebaseSyncEnabled) return;
